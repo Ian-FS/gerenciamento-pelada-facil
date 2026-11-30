@@ -16,7 +16,8 @@ export function CardCabecalho({
           <Icone size={18} />
         </span>
       )}
-      <div className="min-w-0 flex-1">
+      {/* Largura mínima: com ações ao lado, elas descem de linha em vez de espremer o título. */}
+      <div className="min-w-[10rem] flex-1">
         <h2 className="font-display text-base font-semibold">{titulo}</h2>
         {subtitulo && <p className="text-xs text-muted-foreground">{subtitulo}</p>}
       </div>
