@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aplicarVotos, normalizarNome, parearPorNome } from './sorteio'
+import { aplicarVotos, montarPrevia, normalizarNome, parearPorNome, textoPrevia } from './sorteio'
 import type { Jogador } from './types'
 
 const j = (id: string, nome: string, extra: Partial<Jogador> = {}): Jogador => ({ id, nome, ativo: true, sorteio_id: null, ...extra })
@@ -48,5 +48,35 @@ describe('aplicarVotos', () => {
   it('"não vou em nenhum" não gera pendência', () => {
     const r = aplicarVotos([{ playerId: 's3', nome: 'Caio', datas: [] }], jogadores)
     expect(r).toEqual({ pedidos: {}, semVinculo: [], inativos: [] })
+  })
+})
+
+describe('montarPrevia', () => {
+  const DIAS = ['2026-12-05', '2026-12-12']
+  const jogadores = [j('g1', 'Zé', { sorteio_id: 's1' }), j('g2', 'Ana', { sorteio_id: 's2' }), j('g3', 'Caio', { sorteio_id: 's3' }), j('g4', 'Velho', { sorteio_id: 's4', ativo: false })]
+  const votos = [
+    { playerId: 's1', nome: 'Zezinho', datas: ['2026-12-05', '2026-12-12'] },
+    { playerId: 's2', nome: 'Ana', datas: ['2026-12-05', '2026-12-19'] },
+    { playerId: 's9', nome: 'Sem Vínculo', datas: ['2026-12-12'] },
+    { playerId: 's3', nome: 'Caio', datas: [] },
+  ]
+  it('agrupa por dia, com o nome da Gestão e em ordem alfabética', () => {
+    const p = montarPrevia(DIAS, votos, jogadores)
+    expect(p.dias).toEqual([
+      { data: '2026-12-05', nomes: ['Ana', 'Zé'] },
+      { data: '2026-12-12', nomes: ['Sem Vínculo', 'Zé'] },
+    ])
+    expect(p.nenhum).toEqual(['Caio'])
+    expect(p.votaram).toBe(4)
+  })
+  it('lista ativos vinculados que não votaram', () => {
+    expect(montarPrevia(DIAS, votos.slice(0, 1), jogadores).faltam).toEqual(['Ana', 'Caio'])
+  })
+  it('mensagem só cita quem falta quando pedido', () => {
+    const p = montarPrevia(DIAS, votos.slice(0, 1), jogadores)
+    const o = { mes: 'dezembro', rotuloDia: (d: string) => d }
+    expect(textoPrevia(p, o)).toContain('*2026-12-05* (1)\n1. Zé')
+    expect(textoPrevia(p, o)).not.toContain('Ainda não votaram')
+    expect(textoPrevia(p, { ...o, comFaltam: true })).toContain('Ainda não votaram (2): Ana, Caio')
   })
 })

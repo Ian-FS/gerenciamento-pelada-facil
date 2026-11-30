@@ -83,6 +83,52 @@ export function aplicarVotos(votos: VotoSorteio[], jogadores: Jogador[]) {
   return { pedidos, semVinculo, inativos }
 }
 
+export interface PreviaVotacao {
+  /** cada dia em votação, com os nomes de quem marcou (em ordem alfabética) */
+  dias: { data: string; nomes: string[] }[]
+  /** votaram "não vou em nenhum" */
+  nenhum: string[]
+  /** ativos vinculados ao Sorteio que ainda não votaram */
+  faltam: string[]
+  votaram: number
+}
+
+const porNome = (a: string, b: string) => a.localeCompare(b, 'pt-BR')
+
+/**
+ * Quem vai em cada dia, segundo os votos de agora. Só leitura: não encerra nada.
+ * Usa o nome da Gestão quando o jogador está vinculado (é o que o grupo conhece).
+ * Dias que saíram da votação não aparecem, como na importação.
+ */
+export function montarPrevia(datas: string[], votos: VotoSorteio[], jogadores: Jogador[]): PreviaVotacao {
+  const porSorteioId = new Map(jogadores.filter((j) => j.sorteio_id).map((j) => [j.sorteio_id!, j]))
+  const nome = (v: VotoSorteio) => porSorteioId.get(v.playerId)?.nome ?? v.nome ?? 'Jogador removido do Sorteio'
+  const votaramIds = new Set(votos.map((v) => v.playerId))
+  const nenhum: string[] = []
+  const dias = datas.map((data) => ({ data, nomes: [] as string[] }))
+  for (const v of votos) {
+    const validas = v.datas.filter((d) => datas.includes(d))
+    if (validas.length === 0) nenhum.push(nome(v))
+    for (const d of validas) dias.find((x) => x.data === d)!.nomes.push(nome(v))
+  }
+  for (const d of dias) d.nomes.sort(porNome)
+  const faltam = jogadores.filter((j) => j.ativo && j.sorteio_id && !votaramIds.has(j.sorteio_id)).map((j) => j.nome).sort(porNome)
+  return { dias, nenhum: nenhum.sort(porNome), faltam, votaram: votos.length }
+}
+
+/** Mensagem de WhatsApp da prévia. */
+export function textoPrevia(p: PreviaVotacao, o: { mes: string; rotuloDia: (iso: string) => string; prazo?: string; comFaltam?: boolean }) {
+  const linhas = [`🗳️ *Prévia da votação de ${o.mes}*`, `_Parcial: ${p.votaram} ${p.votaram === 1 ? 'voto' : 'votos'}${o.prazo ? ` · vota até ${o.prazo}` : ''}_`]
+  for (const d of p.dias) {
+    linhas.push('', `📅 *${o.rotuloDia(d.data)}* (${d.nomes.length})`)
+    linhas.push(...(d.nomes.length ? d.nomes.map((n, i) => `${i + 1}. ${n}`) : ['—']))
+  }
+  if (p.nenhum.length) linhas.push('', `🚫 Não vão em nenhum: ${p.nenhum.join(', ')}`)
+  if (o.comFaltam && p.faltam.length) linhas.push('', `⏳ Ainda não votaram (${p.faltam.length}): ${p.faltam.join(', ')}`)
+  linhas.push('', 'Confira se seu nome está nos dias certos. Dá para mudar o voto no app até a votação fechar.')
+  return linhas.join('\n')
+}
+
 // ---------- Leitura (Firestore REST, pública) ----------
 
 interface ValorFirestore {
@@ -145,6 +191,19 @@ export async function lerVotacao(ano: number, mes: number): Promise<{ votacao: V
     },
     votaram: votos.length,
   }
+}
+
+/**
+ * Os votos como estão agora, com o nome do jogador no Sorteio. Só leitura (as mesmas coleções
+ * públicas que o app Sorteio lê): não encerra nem marca importação.
+ */
+export async function lerVotos(ano: number, mes: number): Promise<VotoSorteio[]> {
+  const [docs, jogadores] = await Promise.all([
+    lerColecao(`votacoesDatas/${idMes(ano, mes)}/votos`, ['datas']),
+    listarJogadoresSorteio(),
+  ])
+  const nomes = new Map(jogadores.map((j) => [j.id, j.nome]))
+  return docs.map((d) => ({ playerId: idDoc(d), nome: nomes.get(idDoc(d)) ?? null, datas: lista(d.fields?.datas) }))
 }
 
 /** Mesma regra da função votarDatasFn: aberta e dentro do prazo. */

@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarCheck, Check, Download, Lock, Save, Trash2, Unlock } from 'lucide-react'
-import { useSalvar } from '../lib/api'
+import { CalendarCheck, Check, Copy, Download, Eye, Lock, Save, Send, Trash2, Unlock } from 'lucide-react'
+import { useBase, useSalvar } from '../lib/api'
 import { diasDoMes, NOMES_MESES, rotuloDia } from '../lib/calc'
 import { cn } from '../lib/cn'
 import {
-  abrirVotacao, aceitaVotos, aplicarVotos, encerrarVotacao, excluirVotacao, importarVotacao, lerVotacao,
+  abrirVotacao, aceitaVotos, aplicarVotos, encerrarVotacao, excluirVotacao, importarVotacao, lerVotacao, lerVotos, montarPrevia, textoPrevia,
   type VotacaoSorteio as Votacao, type VotoSorteio,
 } from '../lib/sorteio'
 import { supabase } from '../lib/supabase'
 import { SeletorDias } from './SeletorDias'
 import type { Jogador } from '../lib/types'
-import { Botao, Card, CardCabecalho, Select, useDialogos, useToast } from './ui'
+import { Botao, Card, CardCabecalho, Checkbox, Modal, Select, Textarea, useDialogos, useToast } from './ui'
 
 const quando = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -47,9 +47,9 @@ export function VotacaoSorteio({ ano, mes, diasSemana, onImportar, onExcluida }:
         icone={CalendarCheck}
         titulo="Votação dos dias"
         subtitulo="Os jogadores marcam no app Sorteio os dias em que vão jogar."
-        acoes={v && <Etapas votacao={v} />}
       />
-      <div className="p-4">
+      <div className="space-y-4 p-4">
+        {v && <Etapas votacao={v} />}
         {isLoading && <p className="text-sm text-muted-foreground">Consultando a votação no Sorteio…</p>}
         {error && <p className="text-sm text-destructive">Não foi possível consultar o Sorteio: {(error as Error).message}</p>}
         {data !== undefined && (
@@ -65,7 +65,7 @@ export function VotacaoSorteio({ ano, mes, diasSemana, onImportar, onExcluida }:
 function Etapas({ votacao }: { votacao: Votacao }) {
   const atual = aceitaVotos(votacao) ? 1 : votacao.importadaEm ? 3 : 2
   return (
-    <ol className="flex items-center gap-1 text-[11px] font-semibold">
+    <ol className="flex flex-wrap items-center gap-1 text-[11px] font-semibold">
       {['Aberta', 'Votando', 'Importar'].map((nome, i) => (
         <li key={nome} className="flex items-center gap-1">
           {i > 0 && <span className="text-muted-foreground">→</span>}
@@ -95,6 +95,7 @@ function Painel({ ano, mes, diasSemana, votacao: v, votaram, onImportar, onExclu
   const [datas, setDatas] = useState(() => v?.datas ?? diasDoMes(ano, mes, diasSemana))
   const [prazo, setPrazo] = useState(prazoAtual)
   const [ocupado, setOcupado] = useState(false)
+  const [vendoPrevia, setVendoPrevia] = useState(false)
   const nomeMes = NOMES_MESES[mes - 1]
   const aberta = v ? aceitaVotos(v) : false
 
@@ -163,6 +164,13 @@ function Painel({ ano, mes, diasSemana, votacao: v, votaram, onImportar, onExclu
         </p>
       )}
 
+      {v && (
+        <Botao variante="contorno" icone={Eye} className="w-full sm:w-auto" disabled={votaram === 0} onClick={() => setVendoPrevia(true)}>
+          {votaram === 0 ? 'Prévia (ninguém votou ainda)' : 'Ver prévia de quem vai em cada dia'}
+        </Botao>
+      )}
+      {vendoPrevia && v && <Previa ano={ano} mes={mes} votacao={v} onFechar={() => setVendoPrevia(false)} />}
+
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <div>
           <p className="mb-1.5 text-xs text-muted-foreground">Dias em votação</p>
@@ -170,7 +178,7 @@ function Painel({ ano, mes, diasSemana, votacao: v, votaram, onImportar, onExclu
         </div>
         <label className="text-xs text-muted-foreground">
           Prazo (opcional)
-          <input type="datetime-local" className="mt-1.5 block h-8" value={prazo} onChange={(e) => setPrazo(e.target.value)} />
+          <input type="datetime-local" className="mt-1.5 block h-9 w-full max-w-64" value={prazo} onChange={(e) => setPrazo(e.target.value)} />
         </label>
       </div>
 
@@ -181,7 +189,7 @@ function Painel({ ano, mes, diasSemana, votacao: v, votaram, onImportar, onExclu
           </Botao>
         )}
         {v && (
-          <Botao variante="primario" icone={Download} carregando={ocupado} onClick={importar}>
+          <Botao variante="primario" icone={Download} carregando={ocupado} className="w-full sm:w-auto" onClick={importar}>
             {aberta ? 'Encerrar e importar votos' : v.importadaEm ? 'Importar de novo' : 'Importar votos'}
           </Botao>
         )}
@@ -207,6 +215,91 @@ function Painel({ ano, mes, diasSemana, votacao: v, votaram, onImportar, onExclu
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * Quem vai em cada dia segundo os votos de agora, com a mensagem pronta para o grupo.
+ * Só lê os votos (como o app Sorteio faz): a votação continua aberta e nada é importado.
+ */
+function Previa({ ano, mes, votacao, onFechar }: { ano: number; mes: number; votacao: Votacao; onFechar: () => void }) {
+  const toast = useToast()
+  const base = useBase()
+  const votos = useQuery({ queryKey: ['votos-sorteio', ano, mes], queryFn: () => lerVotos(ano, mes), staleTime: 0 })
+  const [comFaltam, setComFaltam] = useState(false)
+  const [editado, setEditado] = useState<string | null>(null)
+
+  const previa = votos.data && base.data ? montarPrevia(votacao.datas, votos.data, base.data.jogadores) : null
+  const gerado = previa
+    ? textoPrevia(previa, {
+      mes: NOMES_MESES[mes - 1].toLowerCase(),
+      rotuloDia,
+      prazo: aceitaVotos(votacao) && votacao.prazo ? quando(votacao.prazo) : undefined,
+      comFaltam,
+    })
+    : ''
+  const texto = editado ?? gerado
+
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(texto)
+      toast.sucesso('Prévia copiada')
+    } catch {
+      toast.erro('Não deu para copiar. Selecione o texto e copie à mão.')
+    }
+  }
+
+  return (
+    <Modal
+      aberto
+      onFechar={onFechar}
+      titulo="Prévia da votação"
+      descricao="Votos de agora. A votação continua aberta e nada é importado."
+      focoInicial={false}
+      rodape={previa && (
+        <>
+          <Botao icone={Copy} onClick={copiar}>Copiar</Botao>
+          <Botao variante="primario" icone={Send} onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank')}>
+            WhatsApp
+          </Botao>
+        </>
+      )}
+    >
+      {(votos.error || base.error) && (
+        <p className="text-sm text-destructive">Não foi possível ler os votos: {((votos.error ?? base.error) as Error).message}</p>
+      )}
+      {!previa && !votos.error && !base.error && <p className="text-sm text-muted-foreground">Lendo os votos…</p>}
+      {previa && (
+        <div className="space-y-4 text-sm">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {previa.dias.map((d) => (
+              <div key={d.data} className="rounded-xl border border-border p-3">
+                <p className="mb-1 flex items-center justify-between font-semibold">
+                  <span>{rotuloDia(d.data)}</span>
+                  <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">{d.nomes.length}</span>
+                </p>
+                <p className="text-muted-foreground">{d.nomes.length ? d.nomes.join(', ') : 'Ninguém ainda'}</p>
+              </div>
+            ))}
+          </div>
+          {previa.nenhum.length > 0 && (
+            <p className="text-muted-foreground"><b className="text-foreground">Não vão em nenhum:</b> {previa.nenhum.join(', ')}</p>
+          )}
+          {previa.faltam.length > 0 && (
+            <p className="text-muted-foreground"><b className="text-foreground">Ainda não votaram ({previa.faltam.length}):</b> {previa.faltam.join(', ')}</p>
+          )}
+          {previa.faltam.length > 0 && (
+            <Checkbox checked={comFaltam} onChange={(e) => { setComFaltam(e.target.checked); setEditado(null) }}>
+              Citar na mensagem quem ainda não votou
+            </Checkbox>
+          )}
+          <details>
+            <summary className="cursor-pointer text-xs text-muted-foreground">Ver / editar a mensagem</summary>
+            <Textarea rows={14} value={texto} onChange={(e) => setEditado(e.target.value)} className="mt-2 text-sm" />
+          </details>
+        </div>
+      )}
+    </Modal>
   )
 }
 
