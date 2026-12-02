@@ -162,11 +162,9 @@ export default function FinanceiroPage() {
           cor="azul"
           rotulo="Avulso por pelada"
           valor={rateio.valor_avulso_centavos ? formatarReais(valorAvulso) : '—'}
-          detalhe={mes.valor_avulso_centavos != null
-            ? 'Valor definido no mês'
-            : mes.abatimento_caixa_centavos
-              ? `Ponto sem o caixa × ${numeroBR(mes.avulso_multiplicador)}`
-              : `Ponto × ${numeroBR(mes.avulso_multiplicador)}`}
+          detalhe={mes.abatimento_caixa_centavos
+            ? `Ponto sem o caixa × ${numeroBR(mes.avulso_multiplicador)}`
+            : `Ponto × ${numeroBR(mes.avulso_multiplicador)}`}
         />
         <CartaoMetrica
           icone={PiggyBank}
@@ -349,7 +347,7 @@ export default function FinanceiroPage() {
 
       <DadosDoMes key={mes.id + String(editandoMes)} aberto={editandoMes} onFechar={() => setEditandoMes(false)} mes={mes}
         saldoCaixa={caixa.saldo}
-        avulsoCalculado={rateio.valor_avulso_calculado_centavos}
+        totalPontos={rateio.total_pontos}
         avulsosPagos={avulsos.filter((a) => a.pago).length}
         pagamentosMarcados={[...pagRateio.values()].filter((p) => p.pago).length + parts.filter((p) => pagAvulso.get(p.id)?.pago).length}
       />
@@ -397,14 +395,14 @@ function StatusPago({ pago, onClick }: { pago: boolean; onClick: () => void }) {
   )
 }
 
-/** Modal com os dados editáveis do mês: custo, abatimento, valor do avulso, observação e encerramento. */
-function DadosDoMes({ aberto, onFechar, mes, saldoCaixa, avulsoCalculado, avulsosPagos, pagamentosMarcados }: {
+/** Modal com os dados editáveis do mês: custo, abatimento, multiplicador do avulso, observação e encerramento. */
+function DadosDoMes({ aberto, onFechar, mes, saldoCaixa, totalPontos, avulsosPagos, pagamentosMarcados }: {
   aberto: boolean
   onFechar: () => void
   mes: Mes
   saldoCaixa: number
-  /** valor do avulso pela fórmula (null se ainda não há reservas) */
-  avulsoCalculado: number | null
+  /** pontos da turma no mês, para mostrar o valor do avulso resultante */
+  totalPontos: number
   /** avulsos deste mês já marcados como pagos */
   avulsosPagos: number
   /** cotas e avulsos já marcados como pagos neste mês, para avisar antes de excluir */
@@ -415,7 +413,7 @@ function DadosDoMes({ aberto, onFechar, mes, saldoCaixa, avulsoCalculado, avulso
   const { confirmar, perguntar } = useDialogos()
   const [custo, setCusto] = useState(centavosParaInput(mes.custo_campo_centavos))
   const [abatimento, setAbatimento] = useState(centavosParaInput(mes.abatimento_caixa_centavos))
-  const [avulso, setAvulso] = useState(mes.valor_avulso_centavos != null ? centavosParaInput(mes.valor_avulso_centavos) : '')
+  const [mult, setMult] = useState(numeroBR(mes.avulso_multiplicador))
   const [obs, setObs] = useState(mes.observacao ?? '')
   const [salvando, setSalvando] = useState(false)
 
@@ -424,21 +422,24 @@ function DadosDoMes({ aberto, onFechar, mes, saldoCaixa, avulsoCalculado, avulso
   const disponivel = saldoCaixa + mes.abatimento_caixa_centavos
   const excede = novoAbatimento > disponivel
   const liquido = reaisParaCentavos(custo) - novoAbatimento
-  // Vazio (ou zero) = volta para o valor calculado.
-  const novoAvulso = reaisParaCentavos(avulso) || null
-  const mudouAvulso = novoAvulso !== mes.valor_avulso_centavos
+  const novoMult = Number(mult.trim().replace(',', '.'))
+  const multValido = Number.isFinite(novoMult) && novoMult > 0 && novoMult < 100
+  const mudouMult = multValido && novoMult !== mes.avulso_multiplicador
+  // Mesmo cálculo de calcularRateio: o avulso é sobre o custo cheio, sem o abatimento do caixa.
+  const avulsoResultante = totalPontos > 0 && multValido ? Math.round((reaisParaCentavos(custo) / totalPontos) * novoMult) : null
 
   const gravar = async (e: FormEvent) => {
     e.preventDefault()
+    if (!multValido) return
     if (excede && !(await confirmar({
       titulo: 'Abatimento maior que o caixa',
       descricao: `O caixa extra tem ${formatarReais(disponivel)} disponíveis para este mês. Salvar mesmo assim?`,
       confirmar: 'Salvar mesmo assim',
     }))) return
-    // O caixa soma os avulsos pagos pelo valor atual do mês: mudar o valor muda também o que já entrou.
-    if (mudouAvulso && avulsosPagos > 0 && !(await confirmar({
+    // O caixa soma os avulsos pagos pelo valor atual do mês: mudar o multiplicador muda também o que já entrou.
+    if (mudouMult && avulsosPagos > 0 && !(await confirmar({
       titulo: 'Avulsos já pagos neste mês',
-      descricao: `${avulsosPagos} ${avulsosPagos === 1 ? 'avulso já foi marcado' : 'avulsos já foram marcados'} como pago. O novo valor vale para o mês inteiro, inclusive para quem já pagou, e o caixa extra passa a contar esses pagamentos pelo novo valor. Salvar mesmo assim?`,
+      descricao: `${avulsosPagos} ${avulsosPagos === 1 ? 'avulso já foi marcado' : 'avulsos já foram marcados'} como pago. O novo multiplicador vale para o mês inteiro, inclusive para quem já pagou, e o caixa extra passa a contar esses pagamentos pelo novo valor. Salvar mesmo assim?`,
       confirmar: 'Salvar mesmo assim',
     }))) return
     setSalvando(true)
@@ -446,9 +447,8 @@ function DadosDoMes({ aberto, onFechar, mes, saldoCaixa, avulsoCalculado, avulso
       await salvar(supabase.from('meses').update({
         custo_campo_centavos: reaisParaCentavos(custo),
         abatimento_caixa_centavos: novoAbatimento,
+        avulso_multiplicador: novoMult,
         observacao: obs.trim() || null,
-        // Só envia se mudou: assim o modal segue funcionando antes da migração 0005.
-        ...(mudouAvulso ? { valor_avulso_centavos: novoAvulso } : {}),
       }).eq('id', mes.id))
       onFechar()
     } finally {
@@ -528,20 +528,15 @@ function DadosDoMes({ aberto, onFechar, mes, saldoCaixa, avulsoCalculado, avulso
           <span className="num font-semibold">{formatarReais(liquido)}</span>
         </div>
         <Campo
-          rotulo="Valor do avulso por pelada"
+          rotulo="Multiplicador do avulso"
+          erro={multValido ? undefined : 'Use um número maior que zero, como 1,1'}
           dica={
-            avulsoCalculado != null
-              ? `Deixe vazio para usar o calculado: ${formatarReais(avulsoCalculado)}.`
-              : 'Deixe vazio para usar o calculado pelo rateio.'
+            avulsoResultante != null
+              ? `Avulso = ponto sem o caixa × multiplicador = ${formatarReais(avulsoResultante)} por pelada.`
+              : 'Avulso = ponto sem o caixa × multiplicador.'
           }
         >
-          <Input
-            prefixo="R$"
-            inputMode="decimal"
-            value={avulso}
-            onChange={(e) => setAvulso(e.target.value)}
-            placeholder={avulsoCalculado != null ? centavosParaInput(avulsoCalculado) : 'Calculado'}
-          />
+          <Input inputMode="decimal" value={mult} onChange={(e) => setMult(e.target.value)} placeholder="1,1" />
         </Campo>
         <Campo rotulo="Observação" dica="Aparece em destaque no topo do Financeiro.">
           <Textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Ex.: campo mais caro por causa do feriado" />

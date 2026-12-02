@@ -28,8 +28,6 @@ export interface Mes {
   abatimento_caixa_centavos: number
   pesos: Pesos
   avulso_multiplicador: number
-  /** valor do avulso definido à mão para o mês; null = calculado pelo rateio */
-  valor_avulso_centavos: number | null
   encerrado: boolean
   observacao: string | null
 }

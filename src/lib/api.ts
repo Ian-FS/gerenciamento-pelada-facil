@@ -54,8 +54,7 @@ export function useBase() {
           template_lista: config[0].template_lista ?? TEMPLATE_LISTA_PADRAO,
         },
         jogadores,
-        // null até a migração 0005 (valor_avulso_centavos) ser aplicada
-        meses: meses.map((m) => ({ ...numerico(m), valor_avulso_centavos: m.valor_avulso_centavos ?? null })).sort((a, b) => a.ano - b.ano || a.mes - b.mes),
+        meses: meses.map(numerico).sort((a, b) => a.ano - b.ano || a.mes - b.mes),
         sabados,
         participacoes: participacoes.sort((a, b) => a.ordem - b.ordem),
         ajustes,

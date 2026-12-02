@@ -46,16 +46,6 @@ describe('calcularRateio', () => {
     expect(subsidiado.valor_avulso_centavos).toBe(11000)
   })
 
-  it('valor do avulso definido no mês substitui o calculado e não mexe nas cotas', () => {
-    const lista = reservas([['a', 4], ['b', 4]])
-    const r = calcularRateio({ ...mes(68000, 13600), valor_avulso_centavos: 12000 }, lista)
-    expect(r.valor_avulso_centavos).toBe(12000)
-    expect(r.valor_avulso_calculado_centavos).toBe(11000)
-    expect(r.linhas.reduce((s, l) => s + l.valor_centavos, 0)).toBe(54400)
-    expect(calcularRateio({ ...mes(68000), valor_avulso_centavos: null }, lista).valor_avulso_centavos).toBe(11000)
-    expect(calcularRateio({ ...mes(68000), valor_avulso_centavos: 5000 }, []).valor_avulso_centavos).toBe(5000)
-  })
-
   it('reserva com desistência continua no rateio; avulso e espera não entram', () => {
     const r = calcularRateio(mes(10000), [
       { jogador_id: 'a', tipo: 'reserva' },

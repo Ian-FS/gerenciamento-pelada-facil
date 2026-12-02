@@ -15,7 +15,6 @@ React + TypeScript + Vite + Tailwind + Supabase.
    2. `supabase/seed.sql` (histórico de março a outubro/2026 importado da planilha)
    3. `supabase/migrations/0003_dias_padrao.sql` (dias da semana sugeridos para os jogos; ajuste em **Configurações → Dias da pelada**)
    4. `supabase/migrations/0004_template_lista.sql` (mensagem da lista para o WhatsApp; ajuste em **Configurações → Mensagem da lista**)
-   5. `supabase/migrations/0005_valor_avulso.sql` (valor do avulso definido à mão; ajuste em **Financeiro → Dados do mês**)
 3. Em **Authentication → Sign In / Providers**, desative *Allow new users to sign up* (só o admin entra).
 4. Em **Authentication → Users → Add user**, crie o usuário do admin (e-mail e senha, marque *Auto Confirm*).
 5. Libere esse usuário como admin no SQL Editor:
@@ -54,7 +53,7 @@ O plano completo está em `docs/plano-votacao-datas.md`, no repositório do Sort
 - **Prioridade:** acumula para sempre. O admin pode **zerar** (jogador saiu e voltou) ou **ajustar** manualmente.
 - **Caixa extra:** soma dos avulsos pagos. O admin pode usar parte dele para abater o campo de um mês (Financeiro → Dados do mês).
 - **Subsídio só para a reserva:** o abatimento do caixa reduz só a cota dos reservistas. O avulso paga sobre o custo cheio: `(custo do campo ÷ total de pontos) × 1,10`.
-- **Valor do avulso à mão:** em **Financeiro → Dados do mês** dá para fixar o valor do avulso do mês. Vazio volta para o calculado. Vale para o mês inteiro, inclusive para avulsos já pagos (e o caixa extra passa a contar esses pelo novo valor).
+- **Multiplicador do avulso:** o padrão (1,10) fica em **Configurações** e é copiado para o mês na criação. Depois de criado, muda-se o do mês em **Financeiro → Dados do mês**. Vale para o mês inteiro, inclusive para avulsos já pagos (e o caixa extra passa a contar esses pelo novo valor).
 - Cada mês guarda seus pesos e multiplicador, então mudar a configuração não altera o passado.
 
 O banco guarda só fatos (quem reservou, quem jogou avulso, quem ficou na espera). Valores e prioridade são calculados em `src/lib/calc.ts` (com testes: `npm test`).
