@@ -25,8 +25,10 @@ export interface ResultadoRateio {
   valor_liquido_centavos: number
   /** valor de 1 ponto, em centavos (não arredondado) */
   valor_ponto: number | null
-  /** valor que o avulso paga por pelada, em centavos: sobre o custo cheio, sem o abatimento do caixa */
+  /** valor que o avulso paga por pelada, em centavos: o definido no mês ou, sem ele, sobre o custo cheio (sem o abatimento do caixa) */
   valor_avulso_centavos: number | null
+  /** valor do avulso pela fórmula, ignorando o definido no mês */
+  valor_avulso_calculado_centavos: number | null
 }
 
 /** Arredonda para 2 casas evitando lixo de ponto flutuante (ex.: 4 * 0.85). */
@@ -35,10 +37,12 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 /**
  * Rateio do campo entre quem reservou antecipadamente.
  * Reserva com desistência continua contando: o jogador já pagou e não tem devolução.
- * O abatimento do caixa subsidia só os reservistas: o avulso paga sobre o custo cheio do campo.
+ * O abatimento do caixa subsidia só os reservistas: o avulso paga sobre o custo cheio do campo,
+ * a não ser que o mês tenha um valor de avulso definido à mão.
  */
 export function calcularRateio(
-  mes: Pick<Mes, 'custo_campo_centavos' | 'abatimento_caixa_centavos' | 'pesos' | 'avulso_multiplicador'>,
+  mes: Pick<Mes, 'custo_campo_centavos' | 'abatimento_caixa_centavos' | 'pesos' | 'avulso_multiplicador'> &
+    Partial<Pick<Mes, 'valor_avulso_centavos'>>,
   participacoes: Pick<Participacao, 'jogador_id' | 'tipo'>[],
 ): ResultadoRateio {
   const dias = new Map<string, number>()
@@ -54,8 +58,13 @@ export function calcularRateio(
   const total_pontos = r2(base.reduce((s, l) => s + l.pontos, 0))
   const valor_liquido_centavos = mes.custo_campo_centavos - mes.abatimento_caixa_centavos
 
+  const fixo = mes.valor_avulso_centavos ?? null
+
   if (total_pontos === 0) {
-    return { linhas: [], total_pontos: 0, valor_liquido_centavos, valor_ponto: null, valor_avulso_centavos: null }
+    return {
+      linhas: [], total_pontos: 0, valor_liquido_centavos, valor_ponto: null,
+      valor_avulso_centavos: fixo, valor_avulso_calculado_centavos: null,
+    }
   }
 
   const valor_ponto = valor_liquido_centavos / total_pontos
@@ -73,6 +82,8 @@ export function calcularRateio(
     sobra--
   }
 
+  const calculado = Math.round((mes.custo_campo_centavos / total_pontos) * mes.avulso_multiplicador)
+
   const linhas = base.map((l, i) => ({
     ...l,
     valor_pelada_centavos: Math.round(valor_ponto * l.peso),
@@ -84,7 +95,8 @@ export function calcularRateio(
     total_pontos,
     valor_liquido_centavos,
     valor_ponto,
-    valor_avulso_centavos: Math.round((mes.custo_campo_centavos / total_pontos) * mes.avulso_multiplicador),
+    valor_avulso_centavos: fixo ?? calculado,
+    valor_avulso_calculado_centavos: calculado,
   }
 }
 
