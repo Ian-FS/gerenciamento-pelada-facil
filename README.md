@@ -53,6 +53,7 @@ O plano completo está em `docs/plano-votacao-datas.md`, no repositório do Sort
 - **Prioridade:** acumula para sempre. O admin pode **zerar** (jogador saiu e voltou) ou **ajustar** manualmente.
 - **Caixa extra:** soma dos avulsos pagos. O admin pode usar parte dele para abater o campo de um mês (Financeiro → Dados do mês).
 - **Subsídio só para a reserva:** o abatimento do caixa reduz só a cota dos reservistas. O avulso paga sobre o custo cheio: `(custo do campo ÷ total de pontos) × 1,10`.
+- **Multiplicador do avulso:** o padrão (1,10) fica em **Configurações** e é copiado para o mês na criação. Depois de criado, muda-se o do mês em **Financeiro → Dados do mês**. Vale para o mês inteiro, inclusive para avulsos já pagos (e o caixa extra passa a contar esses pelo novo valor).
 - Cada mês guarda seus pesos e multiplicador, então mudar a configuração não altera o passado.
 
 O banco guarda só fatos (quem reservou, quem jogou avulso, quem ficou na espera). Valores e prioridade são calculados em `src/lib/calc.ts` (com testes: `npm test`).
