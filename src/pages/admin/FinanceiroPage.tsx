@@ -162,7 +162,9 @@ export default function FinanceiroPage() {
           cor="azul"
           rotulo="Avulso por pelada"
           valor={rateio.valor_avulso_centavos ? formatarReais(valorAvulso) : '—'}
-          detalhe={`Ponto × ${numeroBR(mes.avulso_multiplicador)}`}
+          detalhe={mes.abatimento_caixa_centavos
+            ? `Ponto sem o caixa × ${numeroBR(mes.avulso_multiplicador)}`
+            : `Ponto × ${numeroBR(mes.avulso_multiplicador)}`}
         />
         <CartaoMetrica
           icone={PiggyBank}
