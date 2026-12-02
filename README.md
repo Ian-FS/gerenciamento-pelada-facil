@@ -44,14 +44,15 @@ O plano completo está em `docs/plano-votacao-datas.md`, no repositório do Sort
 |---|---|---|
 | **Reserva antecipada** | Rateio do campo com peso por dias reservados | Sim, 1 ponto por reserva |
 | **Reserva com desistência** | Já pagou, sem devolução | Sim |
-| **Avulso** (entra na semana, se houver vaga) | Valor do ponto × 1,10, por pelada → vai para o caixa extra | Não |
+| **Avulso** (entra na semana, se houver vaga) | Valor do ponto cheio × 1,10, por pelada → vai para o caixa extra | Não |
 | **Lista de espera** | Nada | Não |
 
 - **Rateio:** `pontos = dias × peso`; `valor do ponto = (custo do campo − abatimento do caixa) ÷ total de pontos`; `cota = pontos × valor do ponto`. Valores em centavos, e a soma sempre fecha o valor exato.
 - **Pesos** (configurável): 1 dia 1,00 · 2 dias 0,95 · 3 dias 0,90 · 4 dias 0,85 · 5 dias 0,80.
 - **Distribuição das reservas:** em cada sábado, os pedidos são ordenados pela prioridade (reservas acumuladas até o fim do mês anterior). As vagas (padrão 15) viram reserva e o resto vai para a lista de espera daquele sábado. Empates são decididos pelo admin.
 - **Prioridade:** acumula para sempre. O admin pode **zerar** (jogador saiu e voltou) ou **ajustar** manualmente.
-- **Caixa extra:** soma dos avulsos pagos. O admin pode usar parte dele para abater o campo de um mês.
+- **Caixa extra:** soma dos avulsos pagos. O admin pode usar parte dele para abater o campo de um mês (Financeiro → Dados do mês).
+- **Subsídio só para a reserva:** o abatimento do caixa reduz só a cota dos reservistas. O avulso paga sobre o custo cheio: `(custo do campo ÷ total de pontos) × 1,10`.
 - Cada mês guarda seus pesos e multiplicador, então mudar a configuração não altera o passado.
 
 O banco guarda só fatos (quem reservou, quem jogou avulso, quem ficou na espera). Valores e prioridade são calculados em `src/lib/calc.ts` (com testes: `npm test`).

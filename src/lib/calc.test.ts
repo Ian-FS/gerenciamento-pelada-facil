@@ -35,6 +35,17 @@ describe('calcularRateio', () => {
     expect(r.linhas.reduce((s, l) => s + l.valor_centavos, 0)).toBe(75000)
   })
 
+  it('o abatimento do caixa barateia só os reservistas: o avulso paga sobre o custo cheio', () => {
+    const lista = reservas([['a', 4], ['b', 4]]) // 2 × 4 × 0,85 = 6,8 pontos
+    const cheio = calcularRateio(mes(68000), lista)
+    const subsidiado = calcularRateio(mes(68000, 13600), lista)
+    expect(cheio.valor_ponto).toBe(10000)
+    expect(subsidiado.valor_ponto).toBe(8000)
+    expect(subsidiado.linhas.reduce((s, l) => s + l.valor_centavos, 0)).toBe(54400)
+    expect(cheio.valor_avulso_centavos).toBe(11000)
+    expect(subsidiado.valor_avulso_centavos).toBe(11000)
+  })
+
   it('reserva com desistência continua no rateio; avulso e espera não entram', () => {
     const r = calcularRateio(mes(10000), [
       { jogador_id: 'a', tipo: 'reserva' },

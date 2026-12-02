@@ -25,7 +25,7 @@ export interface ResultadoRateio {
   valor_liquido_centavos: number
   /** valor de 1 ponto, em centavos (não arredondado) */
   valor_ponto: number | null
-  /** valor que o avulso paga por pelada, em centavos */
+  /** valor que o avulso paga por pelada, em centavos: sobre o custo cheio, sem o abatimento do caixa */
   valor_avulso_centavos: number | null
 }
 
@@ -35,6 +35,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 /**
  * Rateio do campo entre quem reservou antecipadamente.
  * Reserva com desistência continua contando: o jogador já pagou e não tem devolução.
+ * O abatimento do caixa subsidia só os reservistas: o avulso paga sobre o custo cheio do campo.
  */
 export function calcularRateio(
   mes: Pick<Mes, 'custo_campo_centavos' | 'abatimento_caixa_centavos' | 'pesos' | 'avulso_multiplicador'>,
@@ -83,7 +84,7 @@ export function calcularRateio(
     total_pontos,
     valor_liquido_centavos,
     valor_ponto,
-    valor_avulso_centavos: Math.round(valor_ponto * mes.avulso_multiplicador),
+    valor_avulso_centavos: Math.round((mes.custo_campo_centavos / total_pontos) * mes.avulso_multiplicador),
   }
 }
 
